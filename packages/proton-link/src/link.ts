@@ -147,12 +147,17 @@ export class LinkChain implements AbiProvider {
         {usePulseVM}: {usePulseVM?: boolean} = {}
     ) {
         this.chainId = ChainId.from(chainId)
-        // A ready client says itself whether it is a PulseVM one, unless the flag was set explicitly.
-        if (typeof clientOrUrl !== 'string' && usePulseVM === undefined) {
-            usePulseVM = clientOrUrl instanceof JsonRpcPulseVM
+        // A ready client says itself whether it is a PulseVM one.
+        let usePulseVMLocal = usePulseVM
+        if (typeof clientOrUrl !== 'string') {
+            usePulseVMLocal = clientOrUrl instanceof JsonRpcPulseVM
         }
-        this.usePulseVM = !!usePulseVM
-        const rpcClass = usePulseVM ? JsonRpcPulseVM : JsonRpc
+        if (usePulseVM !== usePulseVMLocal) {
+            // eslint-disable-next-line no-console
+            console.warn('usePulseVM flag changed based on the provided client class')
+        }
+        this.usePulseVM = !!usePulseVMLocal
+        const rpcClass = usePulseVMLocal ? JsonRpcPulseVM : JsonRpc
         this.client = typeof clientOrUrl === 'string' ? new rpcClass(clientOrUrl) : clientOrUrl
     }
 

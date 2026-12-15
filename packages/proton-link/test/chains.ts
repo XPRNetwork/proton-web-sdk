@@ -47,10 +47,53 @@ suite('link chains', function () {
         assert.equal(link.chains[0].usePulseVM, false)
     })
 
-    test('keeps an explicit flag over the type of a ready client', function () {
+    test('takes the class of a ready client over a conflicting flag', function () {
         const link = createLink({usePulseVM: false, nodeUrl: new JsonRpcPulseVM(NODE_URL)})
 
-        assert.equal(link.chains[0].usePulseVM, false)
+        assert.equal(link.chains[0].usePulseVM, true)
+    })
+
+    suite('warning about a conflicting flag', function () {
+        const originalWarn = console.warn
+        let warnings: unknown[][]
+
+        setup(function () {
+            warnings = []
+            console.warn = (...args: unknown[]) => {
+                warnings.push(args)
+            }
+        })
+
+        teardown(function () {
+            console.warn = originalWarn
+        })
+
+        test('warns when the flag disagrees with the class of a ready client', function () {
+            createLink({usePulseVM: false, nodeUrl: new JsonRpcPulseVM(NODE_URL)})
+
+            assert.equal(warnings.length, 1)
+        })
+
+        test('stays silent when the flag agrees with the client', function () {
+            createLink({usePulseVM: true, nodeUrl: new JsonRpcPulseVM(NODE_URL)})
+            createLink({usePulseVM: false, nodeUrl: new JsonRpc(NODE_URL)})
+
+            assert.equal(warnings.length, 0)
+        })
+
+        test('warns when the flag is not set and a ready client decides it', function () {
+            createLink({nodeUrl: new JsonRpc(NODE_URL)})
+            createLink({nodeUrl: new JsonRpcPulseVM(NODE_URL)})
+
+            assert.equal(warnings.length, 2)
+        })
+
+        test('stays silent for a node url, where nothing is decided from a client', function () {
+            createLink({})
+            createLink({usePulseVM: true})
+
+            assert.equal(warnings.length, 0)
+        })
     })
 
     test('creates the PulseVM RPC client for a node url of a PulseVM chain', function () {
