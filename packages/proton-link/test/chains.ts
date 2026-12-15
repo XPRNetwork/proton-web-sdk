@@ -2,7 +2,7 @@ import {strict as assert} from 'assert'
 import 'mocha'
 
 import {Link, LinkTransport} from '../src'
-import {type JsonRpcApi, JsonRpcPulseVM} from '@proton/js'
+import {type JsonRpcApi, JsonRpc, JsonRpcPulseVM} from '@proton/js'
 
 const CHAIN_ID = 'beefface00000000000000000000000000000000000000000000000000000000'
 const NODE_URL = 'https://example.invalid'
@@ -33,6 +33,24 @@ suite('link chains', function () {
 
         assert.equal(link.chains[0].usePulseVM, true)
         assert.equal(link.chains[0].client, client)
+    })
+
+    test('takes the flag from a ready PulseVM client when the chain does not set it', function () {
+        const link = createLink({nodeUrl: new JsonRpcPulseVM(NODE_URL)})
+
+        assert.equal(link.chains[0].usePulseVM, true)
+    })
+
+    test('leaves the flag off for a ready ordinary client when the chain does not set it', function () {
+        const link = createLink({nodeUrl: new JsonRpc(NODE_URL)})
+
+        assert.equal(link.chains[0].usePulseVM, false)
+    })
+
+    test('keeps an explicit flag over the type of a ready client', function () {
+        const link = createLink({usePulseVM: false, nodeUrl: new JsonRpcPulseVM(NODE_URL)})
+
+        assert.equal(link.chains[0].usePulseVM, false)
     })
 
     test('creates the PulseVM RPC client for a node url of a PulseVM chain', function () {
