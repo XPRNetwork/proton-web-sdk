@@ -28,6 +28,7 @@
     "watch": "rollup -c -w",
     "build": "rollup -c",
     "lint": "eslint src --ext .ts --fix",
+    "test": "tsc -p tsconfig.test.json && node -e \"require('fs').writeFileSync('test-lib/package.json', JSON.stringify({type:'commonjs'}))\" && node --test test-lib/test/*.test.js",
     "prepare": "pnpm run build",
     "size": "size-limit",
     "analyze": "size-limit --why",

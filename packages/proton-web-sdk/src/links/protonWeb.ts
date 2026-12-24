@@ -6,6 +6,7 @@ import type {
   TransactOptions,
 } from '@proton/link'
 import {JsonRpc, type JsonRpcApi, JsonRpcPulseVM} from '@proton/js'
+import {isLoginAuth, isTrustedWalletEvent} from './walletMessage'
 
 const OPEN_SETTINGS = 'menubar=1,resizable=1,width=400,height=600'
 
@@ -176,10 +177,7 @@ export class ProtonWebLink {
   }
 
   async onEvent(e: MessageEvent) {
-    if (
-      e.origin.indexOf('https://webauth.com') === -1 &&
-      e.origin.indexOf('https://testnet.webauth.com') === -1
-    ) {
+    if (!isTrustedWalletEvent(e, this.childWindow, this.testUrl)) {
       return
     }
 
@@ -239,6 +237,10 @@ export class ProtonWebLink {
       }
       // Login success
       else if (type === 'loginSuccess') {
+        if (!isLoginAuth(data)) {
+          return
+        }
+
         this.closeChild(true)
 
         if (this.deferredLogin) {
