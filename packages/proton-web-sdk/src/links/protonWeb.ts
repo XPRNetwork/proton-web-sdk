@@ -6,6 +6,7 @@ import type {
   TransactOptions,
 } from '@proton/link'
 import {JsonRpc, type JsonRpcApi, JsonRpcPulseVM} from '@proton/js'
+import {getExpectedWalletOrigin, isLoginAuth, isTrustedWalletEvent} from './walletMessage'
 
 const OPEN_SETTINGS = 'menubar=1,resizable=1,width=400,height=600'
 
@@ -28,6 +29,7 @@ class Deferred {
 
 // Need to keep outside class since it messes with reactivity like Vuex
 let _childWindow: Window | null = null
+let _openedChildWindow: Window | null = null
 
 export class ProtonWebLink {
   deferredTransact:
@@ -76,6 +78,21 @@ export class ProtonWebLink {
     return `${base}${path}`
   }
 
+  expectedWalletOrigin() {
+    return getExpectedWalletOrigin(
+      this.scheme,
+      this.testUrl,
+      typeof window !== 'undefined' ? window.location?.href : undefined
+    )
+  }
+
+  openChild(path: string) {
+    const popup = window.open(this.childUrl(path), '_blank', OPEN_SETTINGS)
+    this.childWindow = popup
+    _openedChildWindow = popup
+    return popup
+  }
+
   closeChild(force = false) {
     if (this.childWindow) {
       if (force) {
@@ -88,13 +105,18 @@ export class ProtonWebLink {
     }
   }
 
+  releasePopup() {
+    this.closeChild(true)
+    _openedChildWindow = null
+  }
+
   createSession(auth: Authorization) {
     return {
       auth,
       chainId: this.chainId,
       transact: async (args: TransactArgs, options?: TransactOptions): Promise<any> => {
         if (this.deferredLogin) {
-          this.closeChild(true)
+          this.releasePopup()
           this.deferredLogin.reject('Trying to login')
           this.deferredLogin = undefined
         }
@@ -106,7 +128,7 @@ export class ProtonWebLink {
           waitingForOpen: true,
         }
 
-        this.childWindow = window.open(this.childUrl('/auth'), '_blank', OPEN_SETTINGS)
+        this.openChild('/auth')
 
         try {
           const res = await this.deferredTransact.deferral.promise
@@ -127,12 +149,12 @@ export class ProtonWebLink {
 
   async login() {
     if (this.deferredTransact) {
-      this.closeChild(true)
+      this.releasePopup()
       this.deferredTransact.deferral.reject('Trying to login')
       this.deferredTransact = undefined
     }
 
-    this.childWindow = window.open(this.childUrl('/login'), '_blank', OPEN_SETTINGS)
+    this.openChild('/login')
     this.deferredLogin = new Deferred()
 
     try {
@@ -176,10 +198,7 @@ export class ProtonWebLink {
   }
 
   async onEvent(e: MessageEvent) {
-    if (
-      e.origin.indexOf('https://webauth.com') === -1 &&
-      e.origin.indexOf('https://testnet.webauth.com') === -1
-    ) {
+    if (!isTrustedWalletEvent(e, _openedChildWindow, this.expectedWalletOrigin())) {
       return
     }
 
@@ -201,7 +220,8 @@ export class ProtonWebLink {
         if (this.deferredTransact && this.deferredTransact.waitingForOpen) {
           this.deferredTransact.waitingForOpen = false
 
-          this.childWindow!.postMessage(
+          const popup = this.childWindow || _openedChildWindow
+          popup?.postMessage(
             JSON.stringify({
               type: 'transaction',
               data: {
@@ -209,23 +229,25 @@ export class ProtonWebLink {
                 params: this.deferredTransact.params,
               },
             }),
-            '*'
+            e.origin
           )
         }
       }
       // Close child
       else if (type === 'close') {
-        this.closeChild(true)
+        this.releasePopup()
 
         if (this.deferredTransact) {
           this.deferredTransact.deferral.reject('Closed')
+          this.deferredTransact = undefined
         } else if (this.deferredLogin) {
           this.deferredLogin.reject('Closed')
+          this.deferredLogin = undefined
         }
       }
       // TX Success
       else if (type === 'transactionSuccess') {
-        this.closeChild(true)
+        this.releasePopup()
 
         if (this.deferredTransact) {
           if (error) {
@@ -239,7 +261,12 @@ export class ProtonWebLink {
       }
       // Login success
       else if (type === 'loginSuccess') {
-        this.closeChild(true)
+        if (!isLoginAuth(data)) {
+          console.warn('Ignored loginSuccess with an invalid payload')
+          return
+        }
+
+        this.releasePopup()
 
         if (this.deferredLogin) {
           this.deferredLogin.resolve(data)

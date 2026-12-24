@@ -1,0 +1,16 @@
+{
+    "extends": "./tsconfig.json",
+    "compilerOptions": {
+        "declaration": true,
+        "declarationDir": "./test-lib/types",
+        "outDir": "./test-lib",
+        "rootDir": ".",
+        "verbatimModuleSyntax": false,
+        "module": "commonjs",
+        "moduleResolution": "node"
+    },
+    "include": [
+        "src/links/**/*",
+        "test/**/*"
+    ]
+}
