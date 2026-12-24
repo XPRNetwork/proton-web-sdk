@@ -1,36 +1,41 @@
-const WALLET_ORIGINS = ['https://webauth.com', 'https://testnet.webauth.com']
-
 export interface LoginAuth {
   actor: string
   permission: string
 }
 
-export const getAllowedWalletOrigins = (testUrl?: string): Set<string> => {
-  const origins = new Set(WALLET_ORIGINS)
-
-  if (!testUrl) {
-    return origins
-  }
+export const getExpectedWalletOrigin = (
+  scheme: string,
+  testUrl?: string,
+  baseUrl?: string
+): string | null => {
+  const walletUrl = testUrl
+    ? testUrl
+    : scheme === 'proton'
+      ? 'https://webauth.com'
+      : 'https://testnet.webauth.com'
 
   try {
-    origins.add(new URL(testUrl).origin)
+    return new URL(walletUrl, baseUrl).origin
   } catch {
-    // Ignore an unusable testUrl; production wallet origins stay in the allowlist.
+    return null
   }
-
-  return origins
 }
 
 export const isTrustedWalletEvent = (
   event: Pick<MessageEvent, 'origin' | 'source'>,
-  childWindow: Window | null,
-  testUrl?: string
+  popupWindow: Window | null,
+  expectedOrigin: string | null
 ): boolean => {
-  if (!childWindow || event.source !== childWindow) {
+  if (!popupWindow || !expectedOrigin || event.origin !== expectedOrigin) {
     return false
   }
 
-  return getAllowedWalletOrigins(testUrl).has(event.origin)
+  if (event.source === popupWindow) {
+    return true
+  }
+
+  // A closed popup can deliver a queued reply with a null source.
+  return event.source == null && popupWindow.closed
 }
 
 export const isLoginAuth = (data: unknown): data is LoginAuth => {

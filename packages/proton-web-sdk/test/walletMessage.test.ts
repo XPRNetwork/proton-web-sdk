@@ -1,27 +1,44 @@
 import assert from 'node:assert/strict'
 import {describe, it} from 'node:test'
 import {
-  getAllowedWalletOrigins,
+  getExpectedWalletOrigin,
   isLoginAuth,
   isTrustedWalletEvent,
 } from '../src/links/walletMessage'
 
-const popup = {name: 'wallet-popup'} as unknown as Window
-const otherWindow = {name: 'other-window'} as unknown as Window
+const popup = {name: 'wallet-popup', closed: false} as unknown as Window
+const closedPopup = {name: 'closed-popup', closed: true} as unknown as Window
+const otherWindow = {name: 'other-window', closed: false} as unknown as Window
+
+describe('getExpectedWalletOrigin', () => {
+  it('returns the production origin for the selected scheme', () => {
+    assert.equal(getExpectedWalletOrigin('proton'), 'https://webauth.com')
+    assert.equal(getExpectedWalletOrigin('proton-dev'), 'https://testnet.webauth.com')
+  })
+
+  it('returns only the configured testUrl origin', () => {
+    assert.equal(
+      getExpectedWalletOrigin('proton', 'http://localhost:8080/auth'),
+      'http://localhost:8080'
+    )
+    assert.equal(
+      getExpectedWalletOrigin('proton', '/local-wallet', 'https://app.example/'),
+      'https://app.example'
+    )
+  })
+
+  it('returns null for an unusable testUrl', () => {
+    assert.equal(getExpectedWalletOrigin('proton', 'http://['), null)
+  })
+})
 
 describe('isTrustedWalletEvent', () => {
-  it('accepts a reply from the wallet popup on an exact wallet origin', () => {
+  it('accepts a reply from the wallet popup on the expected origin', () => {
     assert.equal(
       isTrustedWalletEvent(
         {origin: 'https://webauth.com', source: popup},
-        popup
-      ),
-      true
-    )
-    assert.equal(
-      isTrustedWalletEvent(
-        {origin: 'https://testnet.webauth.com', source: popup},
-        popup
+        popup,
+        'https://webauth.com'
       ),
       true
     )
@@ -29,7 +46,19 @@ describe('isTrustedWalletEvent', () => {
 
   it('rejects a reply from another origin', () => {
     assert.equal(
-      isTrustedWalletEvent({origin: 'https://evil.example', source: popup}, popup),
+      isTrustedWalletEvent(
+        {origin: 'https://evil.example', source: popup},
+        popup,
+        'https://webauth.com'
+      ),
+      false
+    )
+    assert.equal(
+      isTrustedWalletEvent(
+        {origin: 'https://testnet.webauth.com', source: popup},
+        popup,
+        'https://webauth.com'
+      ),
       false
     )
   })
@@ -38,14 +67,16 @@ describe('isTrustedWalletEvent', () => {
     assert.equal(
       isTrustedWalletEvent(
         {origin: 'https://webauth.com.evil.example', source: popup},
-        popup
+        popup,
+        'https://webauth.com'
       ),
       false
     )
     assert.equal(
       isTrustedWalletEvent(
         {origin: 'https://evil.example/?https://webauth.com', source: popup},
-        popup
+        popup,
+        'https://webauth.com'
       ),
       false
     )
@@ -55,28 +86,37 @@ describe('isTrustedWalletEvent', () => {
     assert.equal(
       isTrustedWalletEvent(
         {origin: 'https://webauth.com', source: otherWindow},
-        popup
+        popup,
+        'https://webauth.com'
       ),
       false
     )
     assert.equal(
-      isTrustedWalletEvent({origin: 'https://webauth.com', source: popup}, null),
+      isTrustedWalletEvent(
+        {origin: 'https://webauth.com', source: popup},
+        null,
+        'https://webauth.com'
+      ),
       false
     )
   })
 
-  it('accepts the configured testUrl origin from the wallet popup', () => {
+  it('accepts a queued reply from a closed popup when source is gone', () => {
     assert.equal(
       isTrustedWalletEvent(
-        {origin: 'http://localhost:8080', source: popup},
-        popup,
-        'http://localhost:8080'
+        {origin: 'https://webauth.com', source: null},
+        closedPopup,
+        'https://webauth.com'
       ),
       true
     )
     assert.equal(
-      getAllowedWalletOrigins('http://localhost:8080/auth').has('http://localhost:8080'),
-      true
+      isTrustedWalletEvent(
+        {origin: 'https://webauth.com', source: null},
+        popup,
+        'https://webauth.com'
+      ),
+      false
     )
   })
 })
